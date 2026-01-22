@@ -1,0 +1,51 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Configuration (contains sensitive data)
+src/config.ts
+
+# Next.js
+.next/
+out/
+
+# Environment
+.env
+.env.*
+
+# Build
+build/
+
+# Debug
+*.log
+
+# OS
+Thumbs.db
+
+# Temporary docs
+CONFIG.md
+DEBUG.md
+FIX_*.md
+SETUP.md
+SUMMARY.md

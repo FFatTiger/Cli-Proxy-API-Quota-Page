@@ -1,0 +1,216 @@
+import { NextResponse } from "next/server";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+const API_BASE_URL = process.env.API_BASE_URL || "";
+const API_MANAGEMENT_KEY = process.env.API_MANAGEMENT_KEY || "";
+
+function maskString(str: string): string {
+  if (!str) return str;
+  const len = str.length;
+  
+  if (len <= 1) return "*";
+  if (len === 2) return str[0] + "*";
+  if (len === 3) return str[0] + "*" + str[2];
+  if (len === 4) return str[0] + "*" + str.slice(-2);
+  if (len === 5) return str.slice(0, 2) + "*" + str.slice(-2);
+  
+  const first = str.slice(0, 2);
+  const last = str.slice(-3);
+  const maskLen = Math.min(len - 5, 6);
+  return first + "*".repeat(maskLen) + last;
+}
+
+function maskEmail(email: string): string {
+  const atIndex = email.indexOf("@");
+  if (atIndex === -1) return maskString(email);
+  
+  const local = email.slice(0, atIndex);
+  const domain = email.slice(atIndex + 1);
+  
+  return maskString(local) + "@" + maskString(domain);
+}
+
+function extractAndMaskAccountName(name: string): string {
+  if (!name) return name;
+  const base = name.replace(/\.json$/i, "");
+
+  const prefixes = ["antigravity-", "codex-", "gemini-cli-"];
+  let remaining = base;
+  for (const prefix of prefixes) {
+    if (base.toLowerCase().startsWith(prefix)) {
+      remaining = base.slice(prefix.length);
+      break;
+    }
+  }
+
+  if (remaining.includes("@")) {
+    return maskEmail(remaining);
+  }
+
+  const underscoreParts = remaining.split("_");
+  if (underscoreParts.length >= 2) {
+    const lastPart = underscoreParts[underscoreParts.length - 1];
+    const secondLastPart = underscoreParts[underscoreParts.length - 2];
+    if (lastPart === "com" || lastPart === "net" || lastPart === "org" || lastPart === "io") {
+      return maskString(underscoreParts.slice(0, -2).join("_"));
+    }
+    if (secondLastPart === "gmail" || secondLastPart === "outlook" || secondLastPart === "hotmail") {
+      return maskString(underscoreParts.slice(0, -2).join("_"));
+    }
+  }
+
+  return maskString(remaining);
+}
+
+function extractProjectId(fileContent: Record<string, unknown>): string | null {
+  let projectId = fileContent.project_id || fileContent.projectId;
+  
+  const installed = fileContent.installed as Record<string, unknown> | undefined;
+  if (!projectId && installed) {
+    projectId = installed.project_id || installed.projectId;
+  }
+  
+  const web = fileContent.web as Record<string, unknown> | undefined;
+  if (!projectId && web) {
+    projectId = web.project_id || web.projectId;
+  }
+  
+  return typeof projectId === "string" ? projectId : null;
+}
+
+interface RawAuthFile {
+  name: string;
+  type?: string;
+  provider?: string;
+  authIndex?: number | string;
+  auth_index?: number | string;
+  runtimeOnly?: boolean | string;
+  runtime_only?: boolean | string;
+  metadata?: Record<string, unknown>;
+  attributes?: Record<string, unknown>;
+  id_token?: string | Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+interface SanitizedAuthFile {
+  authIndex: string;
+  displayName: string;
+  type: string;
+  provider: string;
+  runtimeOnly: boolean;
+  projectId: string | null;
+  idToken: string | Record<string, unknown> | null;
+  account: string | null;
+}
+
+async function fetchFileContent(name: string): Promise<Record<string, unknown> | null> {
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/auth-files/download?name=${encodeURIComponent(name)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${API_MANAGEMENT_KEY}`,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+    if (!response.ok) return null;
+    const text = await response.text();
+    return JSON.parse(text.trim());
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeAuthFile(file: RawAuthFile, projectId: string | null): SanitizedAuthFile {
+  const authIndex = String(file.authIndex ?? file.auth_index ?? "");
+  const runtimeOnly = Boolean(file.runtimeOnly || file.runtime_only);
+  const metadata = file.metadata as Record<string, unknown> | undefined;
+  const attributes = file.attributes as Record<string, unknown> | undefined;
+  
+  return {
+    authIndex,
+    displayName: extractAndMaskAccountName(file.name),
+    type: String(file.type || ""),
+    provider: String(file.provider || ""),
+    runtimeOnly,
+    projectId,
+    idToken: (file.id_token || metadata?.id_token || attributes?.id_token || null) as string | Record<string, unknown> | null,
+    account: (metadata?.account || attributes?.account || null) as string | null,
+  };
+}
+
+export async function GET() {
+  console.log("[auth-files] GET request received");
+  
+  if (!API_BASE_URL || !API_MANAGEMENT_KEY) {
+    console.log("[auth-files] ERROR: Server configuration missing");
+    return NextResponse.json(
+      { error: "Server configuration missing" },
+      { status: 500 }
+    );
+  }
+
+  try {
+    console.log(`[auth-files] Fetching from backend: ${API_BASE_URL}/auth-files`);
+    const response = await fetch(`${API_BASE_URL}/auth-files`, {
+      headers: {
+        Authorization: `Bearer ${API_MANAGEMENT_KEY}`,
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      console.log(`[auth-files] Backend error: ${response.status} ${text}`);
+      return NextResponse.json(
+        { error: `Backend error: ${response.status} ${text}` },
+        { status: response.status }
+      );
+    }
+
+    const data = await response.json();
+    console.log(`[auth-files] Backend returned ${data.files?.length || 0} files`);
+    
+    if (data.files && Array.isArray(data.files)) {
+      const sanitizedFiles = await Promise.all(
+        data.files.map(async (file: RawAuthFile) => {
+          const type = (file.type || file.provider || "").toLowerCase();
+          const isAntigravity = type.includes("antigravity");
+          
+          let projectId: string | null = null;
+          if (isAntigravity) {
+            const content = await fetchFileContent(file.name);
+            if (content) {
+              projectId = extractProjectId(content) || "bamboo-precept-lgxtn";
+            } else {
+              projectId = "bamboo-precept-lgxtn";
+            }
+          }
+          
+          return sanitizeAuthFile(file, projectId);
+        })
+      );
+      
+      console.log(`[auth-files] Returning ${sanitizedFiles.length} sanitized files`);
+      return NextResponse.json(
+        { files: sanitizedFiles },
+        { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+    
+    return NextResponse.json(
+      { files: [] },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return NextResponse.json(
+      { error: message },
+      { status: 500, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
+  }
+}
