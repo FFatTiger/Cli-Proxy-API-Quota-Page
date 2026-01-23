@@ -7,4 +7,5 @@ export interface AuthFile {
   projectId: string | null;
   idToken: string | Record<string, unknown> | null;
   account: string | null;
+  statusMessage?: string | null;
 }

@@ -7,6 +7,20 @@ import { apiFetch } from "@/services/quota/apiClient";
 import { fetchQuotaForFile, getProviderType } from "@/services/quota/providers";
 import { CACHE_KEY, clearQuotaCache, loadQuotaCache, saveQuotaCache } from "@/utils/quotaCache";
 
+type UsageStatsResponse = {
+  byAuthIndex?: Record<string, { success: number; failure: number }>;
+};
+
+const fetchUsageStats = async () => {
+  try {
+    const res = await apiFetch("/usage");
+    const payload = (await res.json()) as UsageStatsResponse;
+    return payload.byAuthIndex || {};
+  } catch {
+    return {} as Record<string, { success: number; failure: number }>;
+  }
+};
+
 export const useQuota = () => {
   const [authFiles, setAuthFiles] = useState<AuthFile[]>([]);
   const [quotas, setQuotas] = useState<Record<string, QuotaState>>({});
@@ -27,6 +41,8 @@ export const useQuota = () => {
       const data = await res.json();
       const files: AuthFile[] = data.files || [];
       setAuthFiles(files);
+
+      const usageStatsPromise = fetchUsageStats();
 
       const initialQuotas: Record<string, QuotaState> = {};
       files.forEach((f) => {
@@ -50,9 +66,15 @@ export const useQuota = () => {
       });
 
       const results = await Promise.all(fetchPromises);
+      const usageStats = await usageStatsPromise;
       const newQuotas: Record<string, QuotaState> = {};
       results.forEach((r) => {
-        newQuotas[r.key] = r.state;
+        const stats = usageStats[r.key] || { success: 0, failure: 0 };
+        newQuotas[r.key] = {
+          ...r.state,
+          successCount: stats.success,
+          failureCount: stats.failure,
+        };
       });
       setQuotas(newQuotas);
       saveQuotaCache(files, newQuotas);

@@ -6,6 +6,10 @@ export const revalidate = 0;
 const API_BASE_URL = process.env.API_BASE_URL || "";
 const API_MANAGEMENT_KEY = process.env.API_MANAGEMENT_KEY || "";
 
+const EMAIL_REGEX = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const KEY_LIKE_TOKEN_REGEX =
+  /(sk-[A-Za-z0-9-_]{6,}|sk-ant-[A-Za-z0-9-_]{6,}|AIza[0-9A-Za-z-_]{8,}|AI[a-zA-Z0-9_-]{6,}|hf_[A-Za-z0-9]{6,}|pk_[A-Za-z0-9]{6,}|rk_[A-Za-z0-9]{6,})/g;
+
 function maskString(str: string): string {
   if (!str) return str;
   const len = str.length;
@@ -30,6 +34,16 @@ function maskEmail(email: string): string {
   const domain = email.slice(atIndex + 1);
   
   return maskString(local) + "@" + maskString(domain);
+}
+
+function sanitizeStatusMessage(message: unknown): string | null {
+  if (typeof message !== "string") return null;
+  const trimmed = message.trim();
+  if (!trimmed) return null;
+
+  let sanitized = trimmed.replace(EMAIL_REGEX, (match) => maskEmail(match));
+  sanitized = sanitized.replace(KEY_LIKE_TOKEN_REGEX, (match) => maskString(match));
+  return sanitized;
 }
 
 function extractAndMaskAccountName(name: string): string {
@@ -88,6 +102,8 @@ interface RawAuthFile {
   auth_index?: number | string;
   runtimeOnly?: boolean | string;
   runtime_only?: boolean | string;
+  statusMessage?: string;
+  status_message?: string;
   metadata?: Record<string, unknown>;
   attributes?: Record<string, unknown>;
   id_token?: string | Record<string, unknown>;
@@ -103,6 +119,7 @@ interface SanitizedAuthFile {
   projectId: string | null;
   idToken: string | Record<string, unknown> | null;
   account: string | null;
+  statusMessage: string | null;
 }
 
 async function fetchFileContent(name: string): Promise<Record<string, unknown> | null> {
@@ -129,6 +146,14 @@ function sanitizeAuthFile(file: RawAuthFile, projectId: string | null): Sanitize
   const runtimeOnly = Boolean(file.runtimeOnly || file.runtime_only);
   const metadata = file.metadata as Record<string, unknown> | undefined;
   const attributes = file.attributes as Record<string, unknown> | undefined;
+  const rawStatusMessage =
+    file.status_message ??
+    file.statusMessage ??
+    metadata?.status_message ??
+    metadata?.statusMessage ??
+    attributes?.status_message ??
+    attributes?.statusMessage;
+  const statusMessage = sanitizeStatusMessage(rawStatusMessage);
   
   return {
     authIndex,
@@ -139,6 +164,7 @@ function sanitizeAuthFile(file: RawAuthFile, projectId: string | null): Sanitize
     projectId,
     idToken: (file.id_token || metadata?.id_token || attributes?.id_token || null) as string | Record<string, unknown> | null,
     account: (metadata?.account || attributes?.account || null) as string | null,
+    statusMessage,
   };
 }
 

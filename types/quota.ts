@@ -8,6 +8,8 @@ export interface QuotaState {
   error?: string;
   data?: QuotaData;
   lastUpdated?: number;
+  successCount?: number;
+  failureCount?: number;
 }
 
 export interface QuotaInfo {
