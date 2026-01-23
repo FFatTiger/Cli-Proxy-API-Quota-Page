@@ -141,32 +141,34 @@ export const ProviderCard = ({ file, provider, quota, selectedProvider }: Provid
         >
           <div
             className={cn(
-              "absolute top-full right-0 mt-2 w-64 p-3 rounded-xl border z-50 shadow-2xl transition-all duration-200 ease-out origin-top-right cursor-default",
+              "absolute top-full right-0 mt-2 w-60 p-2.5 rounded-lg border z-50 shadow-xl transition-all duration-200 ease-out origin-top-right cursor-default",
               "bg-white/95 dark:bg-zinc-900/95 backdrop-blur-sm border-slate-200/60 dark:border-zinc-700/60",
               showTooltip
                 ? "opacity-100 scale-100 translate-y-0 visible"
                 : "opacity-0 scale-95 -translate-y-1 invisible pointer-events-none"
             )}
           >
-            <div className="flex items-center gap-2 mb-3">
-              <div className="flex-1 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/30 rounded-lg p-2 flex flex-col items-center">
-                <span className="text-[10px] text-emerald-600/70 dark:text-emerald-400/70 font-semibold uppercase tracking-wider mb-0.5">Success</span>
-                <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400 font-mono">{quota.successCount || 0}</span>
-              </div>
-              <div className="flex-1 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800/30 rounded-lg p-2 flex flex-col items-center">
-                <span className="text-[10px] text-red-600/70 dark:text-red-400/70 font-semibold uppercase tracking-wider mb-0.5">Failed</span>
-                <span className="text-lg font-bold text-red-600 dark:text-red-400 font-mono">{quota.failureCount || 0}</span>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Results</span>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5">
+                  <QuotaIcons.Check className="w-3 h-3 text-emerald-500" />
+                  <span className="text-[11px] font-mono font-medium text-emerald-600 dark:text-emerald-400">
+                    {quota.successCount || 0}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <QuotaIcons.X className="w-3 h-3 text-rose-500" />
+                  <span className="text-[11px] font-mono font-medium text-rose-600 dark:text-rose-400">
+                    {quota.failureCount || 0}
+                  </span>
+                </div>
               </div>
             </div>
             {file.statusMessage && (
-              <div className="pt-2 border-t border-slate-100 dark:border-zinc-800">
-                <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 mb-1.5 uppercase tracking-wider">
-                  Status Message
-                </div>
-                <pre className="font-mono text-[10px] leading-relaxed text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-zinc-950/50 rounded-lg p-2 border border-slate-100 dark:border-zinc-800 overflow-x-auto whitespace-pre-wrap break-all">
-                  {file.statusMessage}
-                </pre>
-              </div>
+              <pre className="mt-2 font-mono text-[10px] leading-tight text-slate-600 dark:text-slate-300 bg-slate-50/50 dark:bg-zinc-800/30 rounded p-1.5 whitespace-pre-wrap break-all border border-slate-100 dark:border-zinc-800/50">
+                {file.statusMessage}
+              </pre>
             )}
           </div>
           <div className="flex items-center gap-1 cursor-default">
