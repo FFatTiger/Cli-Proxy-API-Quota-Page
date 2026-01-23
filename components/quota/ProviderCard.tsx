@@ -1,5 +1,7 @@
 "use client";
 
+import { useState, useRef } from "react";
+
 import { AuthFile } from "@/types/auth";
 import { ProviderFilter, ProviderType, QuotaState } from "@/types/quota";
 import { ProviderIcon } from "@/components/quota/ProviderIcon";
@@ -36,6 +38,23 @@ interface ProviderCardProps {
 }
 
 export const ProviderCard = ({ file, provider, quota, selectedProvider }: ProviderCardProps) => {
+  const [showTooltip, setShowTooltip] = useState(false);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleMouseEnter = () => {
+    hoverTimer.current = setTimeout(() => {
+      setShowTooltip(true);
+    }, 1000);
+  };
+
+  const handleMouseLeave = () => {
+    if (hoverTimer.current) {
+      clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+    setShowTooltip(false);
+  };
+
   const isRuntimeOnly = file.runtimeOnly;
   const displayName = file.displayName;
   const showProviderBadge = selectedProvider === "all";
@@ -115,11 +134,34 @@ export const ProviderCard = ({ file, provider, quota, selectedProvider }: Provid
         <span className="text-[9px] text-slate-300 dark:text-slate-600 group-hover:text-slate-400 dark:group-hover:text-slate-500 transition-colors truncate max-w-[80px]" title={file.authIndex}>
           #{file.authIndex?.slice(-6) || "-"}
         </span>
-        {quota.lastUpdated && (
-          <span className="text-[10px] text-slate-400 dark:text-slate-500">
-            {new Date(quota.lastUpdated).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}
-          </span>
-        )}
+        <div 
+          className="relative flex items-center gap-3"
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+        >
+          {showTooltip && (
+            <div className="absolute top-full right-0 mt-2 px-2 py-1.5 bg-white dark:bg-zinc-900 text-slate-600 dark:text-slate-300 text-[10px] rounded border border-slate-200 dark:border-zinc-700 shadow-xl z-50 whitespace-nowrap">
+              <div>请求成功{quota.successCount || 0}次,失败{quota.failureCount || 0}次</div>
+              {file.statusMessage && (
+                <div className="mt-1 pt-1 border-t border-slate-200 dark:border-zinc-700 text-slate-500 dark:text-slate-400 max-w-[200px] whitespace-normal break-all">
+                  {file.statusMessage}
+                </div>
+              )}
+            </div>
+          )}
+          <div className="flex items-center gap-1 cursor-default">
+            <QuotaIcons.Check className="w-3 h-3 text-emerald-500/70 dark:text-emerald-500/60" />
+            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+              {quota.successCount || 0}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 cursor-default">
+            <QuotaIcons.X className="w-3 h-3 text-red-500/70 dark:text-red-500/60" />
+            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+              {quota.failureCount || 0}
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );
