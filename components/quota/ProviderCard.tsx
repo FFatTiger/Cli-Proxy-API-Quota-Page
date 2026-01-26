@@ -83,8 +83,9 @@ export const ProviderCard = ({ file, provider, quota, selectedProvider }: Provid
               )}
               {provider === "codex" && !quota.loading && !quota.error && (() => {
                 const badge = getCodexPlanBadge(quota.data as Record<string, unknown> | undefined);
-                const isLimitReached = (quota.data as any)?.rate_limit?.limit_reached || (quota.data as any)?.rateLimit?.limit_reached;
-                
+                const isLimitReached =
+                  quota.data?.rate_limit?.limit_reached || quota.data?.rateLimit?.limit_reached;
+
                 return (
                   <>
                     {badge && (
