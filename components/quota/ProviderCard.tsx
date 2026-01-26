@@ -83,11 +83,22 @@ export const ProviderCard = ({ file, provider, quota, selectedProvider }: Provid
               )}
               {provider === "codex" && !quota.loading && !quota.error && (() => {
                 const badge = getCodexPlanBadge(quota.data as Record<string, unknown> | undefined);
-                return badge ? (
-                  <span className={cn("text-[10px] font-medium px-1.5 py-0.5 rounded", badge.colorClass)}>
-                    {badge.label}
-                  </span>
-                ) : null;
+                const isLimitReached = (quota.data as any)?.rate_limit?.limit_reached || (quota.data as any)?.rateLimit?.limit_reached;
+                
+                return (
+                  <>
+                    {badge && (
+                      <span className={cn("text-[10px] font-medium px-1.5 py-0.5 rounded", badge.colorClass)}>
+                        {badge.label}
+                      </span>
+                    )}
+                    {isLimitReached && (
+                      <span className="text-[10px] font-bold text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-900/30 px-1.5 py-0.5 rounded">
+                        已达上限
+                      </span>
+                    )}
+                  </>
+                );
               })()}
               {isRuntimeOnly && (
                 <span className="text-[10px] text-amber-500 dark:text-amber-400">

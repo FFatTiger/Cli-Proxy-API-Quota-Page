@@ -111,11 +111,6 @@ export const QuotaContent = ({ type, data }: { type: ProviderType; data: QuotaDa
 
     return (
       <div className="space-y-2">
-        {rateLimit.limit_reached && (
-          <span className="text-[10px] font-bold text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-900/30 px-1.5 py-0.5 rounded inline-block mb-1">
-            已达上限
-          </span>
-        )}
         {renderWindow(
           rateLimit.primary_window || rateLimit.primaryWindow,
           "5小时窗口",
