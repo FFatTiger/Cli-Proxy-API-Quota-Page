@@ -8,8 +8,9 @@ import { QuotaIcons } from "@/components/quota/QuotaIcons";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { useQuota } from "@/hooks/useQuota";
 import { getProviderType } from "@/services/quota/providers";
-import { ProviderFilter } from "@/types/quota";
+import { ProviderFilter, QuotaState } from "@/types/quota";
 import { cn } from "@/utils/classnames";
+import { normalizeFraction } from "@/utils/normalize";
 
 const PROVIDER_TABS: { key: ProviderFilter; label: string }[] = [
   { key: "all", label: "全部" },
@@ -18,21 +19,192 @@ const PROVIDER_TABS: { key: ProviderFilter; label: string }[] = [
   { key: "gemini-cli", label: "Gemini CLI" },
 ];
 
+type SortOption =
+  | "default"
+  | "ag_claude_quota"
+  | "ag_claude_refresh"
+  | "ag_gemini_quota"
+  | "ag_gemini_refresh"
+  | "codex_5h_quota"
+  | "codex_5h_refresh"
+  | "codex_week_quota"
+  | "codex_week_refresh";
+
+const ANTIGRAVITY_SORT_OPTIONS: { key: SortOption; label: string }[] = [
+  { key: "default", label: "默认排序" },
+  { key: "ag_claude_quota", label: "Claude 总额度" },
+  { key: "ag_claude_refresh", label: "Claude 刷新时间" },
+  { key: "ag_gemini_quota", label: "Gemini 总额度" },
+  { key: "ag_gemini_refresh", label: "Gemini 刷新时间" },
+];
+
+const CODEX_SORT_OPTIONS: { key: SortOption; label: string }[] = [
+  { key: "default", label: "默认排序" },
+  { key: "codex_5h_quota", label: "5小时额度" },
+  { key: "codex_5h_refresh", label: "5小时刷新时间" },
+  { key: "codex_week_quota", label: "周额度" },
+  { key: "codex_week_refresh", label: "周刷新时间" },
+];
+
+const ANTIGRAVITY_MODEL_GROUPS = {
+  claude: {
+    patterns: ["claude", "gpt-oss"],
+  },
+  gemini: {
+    patterns: ["gemini-3", "gemini-2.5"],
+  },
+} as const;
+
+type AntigravityGroup = keyof typeof ANTIGRAVITY_MODEL_GROUPS;
+
+const parseResetTime = (value?: string | number) => {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === "number") return value * 1000;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return Number(trimmed) * 1000;
+  }
+  const parsed = new Date(trimmed).getTime();
+  return Number.isNaN(parsed) ? undefined : parsed;
+};
+
 export default function QuotaPage() {
   const { authFiles, quotas, globalLoading, globalError, autoRefresh, setAutoRefresh, loadAuthFiles } = useQuota();
   const [selectedProvider, setSelectedProvider] = useState<ProviderFilter>("all");
+  const [sortOption, setSortOption] = useState<SortOption>("default");
+
+  const getAntigravityMetrics = (quota: QuotaState | undefined, group: AntigravityGroup) => {
+    const models = quota?.data?.models;
+    if (!models) return null;
+
+    const patterns = ANTIGRAVITY_MODEL_GROUPS[group].patterns;
+    let minFraction = Infinity;
+    let selectedResetTime: number | undefined;
+    let hasMatch = false;
+
+    for (const [modelId, model] of Object.entries(models)) {
+      const matches = patterns.some((pattern) =>
+        modelId.toLowerCase().includes(pattern)
+      );
+      if (!matches) continue;
+
+      const info = model.quotaInfo || model.quota_info;
+      if (!info) continue;
+
+      const remaining = info.remaining_fraction ?? info.remainingFraction ?? info.remaining;
+      if (remaining === undefined || remaining === null) continue;
+      const fraction = normalizeFraction(remaining);
+      if (Number.isNaN(fraction)) continue;
+
+      hasMatch = true;
+      if (fraction < minFraction) {
+        minFraction = fraction;
+        selectedResetTime = parseResetTime(info.resetTime ?? info.reset_time);
+      }
+    }
+
+    if (!hasMatch) return null;
+    return { fraction: minFraction, resetTime: selectedResetTime };
+  };
+
+  const getCodexMetrics = (quota: QuotaState | undefined, window: "primary" | "secondary") => {
+    const rateLimit = quota?.data?.rate_limit || quota?.data?.rateLimit;
+    if (!rateLimit) return null;
+
+    const win = window === "primary"
+      ? (rateLimit.primary_window || rateLimit.primaryWindow)
+      : (rateLimit.secondary_window || rateLimit.secondaryWindow);
+
+    if (!win) return null;
+
+    const used = win.used_percent ?? win.usedPercent;
+    const remaining = used === undefined || used === null
+      ? undefined
+      : Math.max(0, 100 - used);
+    const resetTime = parseResetTime(win.reset_at ?? win.resetAt);
+
+    if (remaining === undefined && resetTime === undefined) return null;
+
+    return {
+      remaining,
+      resetTime,
+    };
+  };
 
   const sortedFiles = useMemo(() => {
     const filtered = selectedProvider === "all"
       ? authFiles
       : authFiles.filter((f) => getProviderType(f) === selectedProvider);
+    
+    if (selectedProvider === "all" || selectedProvider === "gemini-cli" || sortOption === "default") {
+       return [...filtered].sort((a, b) => {
+        const pA = getProviderType(a);
+        const pB = getProviderType(b);
+        if (pA !== pB) return pA.localeCompare(pB);
+        return a.displayName.localeCompare(b.displayName);
+      });
+    }
+
     return [...filtered].sort((a, b) => {
-      const pA = getProviderType(a);
-      const pB = getProviderType(b);
-      if (pA !== pB) return pA.localeCompare(pB);
+      const quotaA = quotas[a.authIndex];
+      const quotaB = quotas[b.authIndex];
+
+      const compareWithMissing = (valA: number | null | undefined, valB: number | null | undefined, asc: boolean) => {
+        if ((valA === null || valA === undefined) && (valB === null || valB === undefined)) return 0;
+        if (valA === null || valA === undefined) return 1;
+        if (valB === null || valB === undefined) return -1;
+        return asc ? valA - valB : valB - valA;
+      };
+
+      let result = 0;
+
+      if (selectedProvider === "antigravity") {
+        const metricsA_Claude = getAntigravityMetrics(quotaA, "claude");
+        const metricsB_Claude = getAntigravityMetrics(quotaB, "claude");
+        const metricsA_Gemini = getAntigravityMetrics(quotaA, "gemini");
+        const metricsB_Gemini = getAntigravityMetrics(quotaB, "gemini");
+
+        switch (sortOption) {
+          case "ag_claude_quota":
+            result = compareWithMissing(metricsA_Claude?.fraction, metricsB_Claude?.fraction, false);
+            break;
+          case "ag_claude_refresh":
+            result = compareWithMissing(metricsA_Claude?.resetTime, metricsB_Claude?.resetTime, true);
+            break;
+          case "ag_gemini_quota":
+            result = compareWithMissing(metricsA_Gemini?.fraction, metricsB_Gemini?.fraction, false);
+            break;
+          case "ag_gemini_refresh":
+            result = compareWithMissing(metricsA_Gemini?.resetTime, metricsB_Gemini?.resetTime, true);
+            break;
+        }
+      } else if (selectedProvider === "codex") {
+        const metricsA_Pri = getCodexMetrics(quotaA, "primary");
+        const metricsB_Pri = getCodexMetrics(quotaB, "primary");
+        const metricsA_Sec = getCodexMetrics(quotaA, "secondary");
+        const metricsB_Sec = getCodexMetrics(quotaB, "secondary");
+
+        switch (sortOption) {
+          case "codex_5h_quota":
+            result = compareWithMissing(metricsA_Pri?.remaining, metricsB_Pri?.remaining, false);
+            break;
+          case "codex_5h_refresh":
+            result = compareWithMissing(metricsA_Pri?.resetTime, metricsB_Pri?.resetTime, true);
+            break;
+          case "codex_week_quota":
+            result = compareWithMissing(metricsA_Sec?.remaining, metricsB_Sec?.remaining, false);
+            break;
+          case "codex_week_refresh":
+            result = compareWithMissing(metricsA_Sec?.resetTime, metricsB_Sec?.resetTime, true);
+            break;
+        }
+      }
+
+      if (result !== 0) return result;
       return a.displayName.localeCompare(b.displayName);
     });
-  }, [authFiles, selectedProvider]);
+  }, [authFiles, selectedProvider, sortOption, quotas]);
 
   const providerCounts = useMemo(() => {
     const counts: Record<ProviderFilter, number> = {
@@ -96,12 +268,34 @@ export default function QuotaPage() {
           </div>
         </div>
 
-        <ProviderTabs
-          tabs={PROVIDER_TABS}
-          selected={selectedProvider}
-          counts={providerCounts}
-          onSelect={setSelectedProvider}
-        />
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+          <ProviderTabs
+            tabs={PROVIDER_TABS}
+            selected={selectedProvider}
+            counts={providerCounts}
+            onSelect={(p) => {
+              setSelectedProvider(p);
+              setSortOption("default");
+            }}
+          />
+
+          {(selectedProvider === "antigravity" || selectedProvider === "codex") && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">排序:</span>
+              <select
+                value={sortOption}
+                onChange={(e) => setSortOption(e.target.value as SortOption)}
+                className="text-xs bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded px-2 py-1.5 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                {(selectedProvider === "antigravity" ? ANTIGRAVITY_SORT_OPTIONS : CODEX_SORT_OPTIONS).map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
 
         {globalError && (
           <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/30 border border-red-100 dark:border-red-800 rounded-lg flex items-start gap-2 text-red-800 dark:text-red-300 text-sm">
