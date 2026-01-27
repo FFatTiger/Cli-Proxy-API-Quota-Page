@@ -73,6 +73,7 @@ export default function QuotaPage() {
   const { authFiles, quotas, globalLoading, globalError, autoRefresh, setAutoRefresh, loadAuthFiles } = useQuota();
   const [selectedProvider, setSelectedProvider] = useState<ProviderFilter>("all");
   const [sortOption, setSortOption] = useState<SortOption>("default");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
   const getAntigravityMetrics = (quota: QuotaState | undefined, group: AntigravityGroup) => {
     const models = quota?.data?.models;
@@ -132,6 +133,16 @@ export default function QuotaPage() {
     };
   };
 
+  const handleSortOptionChange = (option: SortOption) => {
+    setSortOption(option);
+    // Default directions: refresh time -> asc, quota -> desc
+    if (option.includes("refresh")) {
+      setSortDirection("asc");
+    } else {
+      setSortDirection("desc");
+    }
+  };
+
   const sortedFiles = useMemo(() => {
     const filtered = selectedProvider === "all"
       ? authFiles
@@ -158,6 +169,7 @@ export default function QuotaPage() {
       };
 
       let result = 0;
+      const isAsc = sortDirection === "asc";
 
       if (selectedProvider === "antigravity") {
         const metricsA_Claude = getAntigravityMetrics(quotaA, "claude");
@@ -167,16 +179,16 @@ export default function QuotaPage() {
 
         switch (sortOption) {
           case "ag_claude_quota":
-            result = compareWithMissing(metricsA_Claude?.fraction, metricsB_Claude?.fraction, false);
+            result = compareWithMissing(metricsA_Claude?.fraction, metricsB_Claude?.fraction, isAsc);
             break;
           case "ag_claude_refresh":
-            result = compareWithMissing(metricsA_Claude?.resetTime, metricsB_Claude?.resetTime, true);
+            result = compareWithMissing(metricsA_Claude?.resetTime, metricsB_Claude?.resetTime, isAsc);
             break;
           case "ag_gemini_quota":
-            result = compareWithMissing(metricsA_Gemini?.fraction, metricsB_Gemini?.fraction, false);
+            result = compareWithMissing(metricsA_Gemini?.fraction, metricsB_Gemini?.fraction, isAsc);
             break;
           case "ag_gemini_refresh":
-            result = compareWithMissing(metricsA_Gemini?.resetTime, metricsB_Gemini?.resetTime, true);
+            result = compareWithMissing(metricsA_Gemini?.resetTime, metricsB_Gemini?.resetTime, isAsc);
             break;
         }
       } else if (selectedProvider === "codex") {
@@ -187,16 +199,16 @@ export default function QuotaPage() {
 
         switch (sortOption) {
           case "codex_5h_quota":
-            result = compareWithMissing(metricsA_Pri?.remaining, metricsB_Pri?.remaining, false);
+            result = compareWithMissing(metricsA_Pri?.remaining, metricsB_Pri?.remaining, isAsc);
             break;
           case "codex_5h_refresh":
-            result = compareWithMissing(metricsA_Pri?.resetTime, metricsB_Pri?.resetTime, true);
+            result = compareWithMissing(metricsA_Pri?.resetTime, metricsB_Pri?.resetTime, isAsc);
             break;
           case "codex_week_quota":
-            result = compareWithMissing(metricsA_Sec?.remaining, metricsB_Sec?.remaining, false);
+            result = compareWithMissing(metricsA_Sec?.remaining, metricsB_Sec?.remaining, isAsc);
             break;
           case "codex_week_refresh":
-            result = compareWithMissing(metricsA_Sec?.resetTime, metricsB_Sec?.resetTime, true);
+            result = compareWithMissing(metricsA_Sec?.resetTime, metricsB_Sec?.resetTime, isAsc);
             break;
         }
       }
@@ -204,7 +216,7 @@ export default function QuotaPage() {
       if (result !== 0) return result;
       return a.displayName.localeCompare(b.displayName);
     });
-  }, [authFiles, selectedProvider, sortOption, quotas]);
+  }, [authFiles, selectedProvider, sortOption, sortDirection, quotas]);
 
   const providerCounts = useMemo(() => {
     const counts: Record<ProviderFilter, number> = {
@@ -243,6 +255,52 @@ export default function QuotaPage() {
               className="p-1.5 sm:p-2 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded transition-all"
             />
 
+            {(selectedProvider === "antigravity" || selectedProvider === "codex") && (
+              <>
+                <select
+                  value={sortOption}
+                  onChange={(e) => handleSortOptionChange(e.target.value as SortOption)}
+                  className="p-1.5 sm:p-2 text-xs font-medium text-slate-500 dark:text-slate-400 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded transition-all hover:text-blue-600 dark:hover:text-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                >
+                  {(selectedProvider === "antigravity" ? ANTIGRAVITY_SORT_OPTIONS : CODEX_SORT_OPTIONS).map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  onClick={() => setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"))}
+                  disabled={sortOption === "default"}
+                  className={cn(
+                    "p-1.5 sm:p-2 text-slate-500 dark:text-slate-400 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded transition-all",
+                    sortOption === "default"
+                      ? "opacity-50 cursor-not-allowed"
+                      : "hover:text-blue-600 dark:hover:text-blue-400"
+                  )}
+                  title={sortDirection === "asc" ? "升序" : "降序"}
+                >
+                  {sortDirection === "asc" ? (
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                      <path d="m3 8 4-4 4 4"/>
+                      <path d="M7 4v16"/>
+                      <path d="M11 12h10"/>
+                      <path d="M11 16h10"/>
+                      <path d="M11 20h10"/>
+                    </svg>
+                  ) : (
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                      <path d="m3 16 4 4 4-4"/>
+                      <path d="M7 20V4"/>
+                      <path d="M11 5h10"/>
+                      <path d="M11 9h10"/>
+                      <path d="M11 13h10"/>
+                    </svg>
+                  )}
+                </button>
+              </>
+            )}
+
             <button
               onClick={() => setAutoRefresh(!autoRefresh)}
               className={cn(
@@ -268,34 +326,16 @@ export default function QuotaPage() {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
-          <ProviderTabs
-            tabs={PROVIDER_TABS}
-            selected={selectedProvider}
-            counts={providerCounts}
-            onSelect={(p) => {
-              setSelectedProvider(p);
-              setSortOption("default");
-            }}
-          />
-
-          {(selectedProvider === "antigravity" || selectedProvider === "codex") && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">排序:</span>
-              <select
-                value={sortOption}
-                onChange={(e) => setSortOption(e.target.value as SortOption)}
-                className="text-xs bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded px-2 py-1.5 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                {(selectedProvider === "antigravity" ? ANTIGRAVITY_SORT_OPTIONS : CODEX_SORT_OPTIONS).map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
+        <ProviderTabs
+          tabs={PROVIDER_TABS}
+          selected={selectedProvider}
+          counts={providerCounts}
+          onSelect={(p) => {
+            setSelectedProvider(p);
+            setSortOption("default");
+            setSortDirection("desc");
+          }}
+        />
 
         {globalError && (
           <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/30 border border-red-100 dark:border-red-800 rounded-lg flex items-start gap-2 text-red-800 dark:text-red-300 text-sm">
