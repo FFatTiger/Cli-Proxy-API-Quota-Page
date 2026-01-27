@@ -242,7 +242,7 @@ export default function QuotaPage() {
             配额管理
           </h1>
 
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex flex-wrap items-center gap-1 sm:gap-2">
             <Link
               href="/oauth"
               className="p-1.5 sm:p-2 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded transition-all"

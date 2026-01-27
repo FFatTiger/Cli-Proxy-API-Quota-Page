@@ -17,7 +17,7 @@ interface ProviderTabsProps {
 
 export const ProviderTabs = ({ tabs, selected, counts, onSelect }: ProviderTabsProps) => {
   return (
-    <div className="overflow-x-auto overflow-y-hidden mb-4 border-b border-slate-200 dark:border-zinc-800">
+    <div className="overflow-x-auto overflow-y-hidden mb-4 border-b border-slate-200 dark:border-zinc-800 -mx-4 px-4 sm:mx-0 sm:px-0">
       <div className="flex items-center gap-1 min-w-max">
         {tabs.map((tab) => (
           <button
